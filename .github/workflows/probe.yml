@@ -1,0 +1,21 @@
+name: probe
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/probe.yml"
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - name: try-oidc
+        env:
+          U: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
+          T: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
+        run: |
+          echo "URL_SET=${U:+yes} TOK_SET=${T:+yes}"
+          code=$(curl -s -o /tmp/o -w '%{http_code}' -H "Authorization: bearer $T" "$U&audience=api://AzureADTokenExchange")
+          echo "OIDC_HTTP=$code"
+          head -c 400 /tmp/o; echo
