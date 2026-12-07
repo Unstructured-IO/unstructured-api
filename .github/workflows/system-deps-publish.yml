@@ -37,7 +37,7 @@ jobs:
           target: runtime
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: quay.io/unstructured-io/unstructured-api:system-deps-runtime-${{ github.sha }}
+          tags: quay.io/unstructured-io/unstructured-api:system-deps-runtime-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha,scope=api-system-deps-runtime
           cache-to: type=gha,mode=max,scope=api-system-deps-runtime
       - name: Publish CI tools on the published runtime
@@ -49,8 +49,8 @@ jobs:
           target: ci
           platforms: linux/amd64,linux/arm64
           push: true
-          build-args: RUNTIME_IMAGE=quay.io/unstructured-io/unstructured-api:system-deps-runtime-${{ github.sha }}@${{ steps.runtime.outputs.digest }}
-          tags: quay.io/unstructured-io/unstructured-api:system-deps-ci-${{ github.sha }}
+          build-args: RUNTIME_IMAGE=quay.io/unstructured-io/unstructured-api:system-deps-runtime-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}@${{ steps.runtime.outputs.digest }}
+          tags: quay.io/unstructured-io/unstructured-api:system-deps-ci-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha,scope=api-system-deps-ci
           cache-to: type=gha,mode=max,scope=api-system-deps-ci
       - name: Record paired image references
@@ -60,6 +60,6 @@ jobs:
         run: |
           printf '%s\n' \
             'Product Dockerfile runtime image:' \
-            "quay.io/unstructured-io/unstructured-api:system-deps-runtime-${GITHUB_SHA}@${RUNTIME_DIGEST}" \
+            "quay.io/unstructured-io/unstructured-api:system-deps-runtime-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}@${RUNTIME_DIGEST}" \
             'Both CI container images:' \
-            "quay.io/unstructured-io/unstructured-api:system-deps-ci-${GITHUB_SHA}@${CI_DIGEST}" >> "$GITHUB_STEP_SUMMARY"
+            "quay.io/unstructured-io/unstructured-api:system-deps-ci-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}@${CI_DIGEST}" >> "$GITHUB_STEP_SUMMARY"
