@@ -52,6 +52,14 @@ ENV TESSDATA_PREFIX=/usr/local/share/tessdata \
 FROM ${RUNTIME_IMAGE} AS ci
 ARG RUNTIME_IMAGE
 LABEL io.unstructured.system-deps.runtime="${RUNTIME_IMAGE}"
-RUN apk add --no-cache docker-cli=29.10.1-r0 make=4.4.1-r16 \
+# Constrain every runtime package so CI tools cannot upgrade its dependencies.
+RUN set -- && \
+    while IFS=: read -r key value; do \
+      case "$key" in \
+        P) package=$value ;; \
+        V) set -- "$@" "${package}=${value}" ;; \
+      esac; \
+    done < /lib/apk/db/installed && \
+    apk add --no-cache "$@" docker-cli=29.10.1-r0 make=4.4.1-r16 \
       curl=8.23.0-r5 jq=1.8.2-r5 && \
     apk info -v | sort > /usr/local/share/system-deps/packages.txt
