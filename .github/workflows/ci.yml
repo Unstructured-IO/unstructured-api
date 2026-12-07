@@ -10,6 +10,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+  pull-requests: read
+
 env:
   PIPELINE_FAMILY: "general"
 
@@ -18,8 +22,10 @@ jobs:
     runs-on: opensource-linux-8core
     steps:
     - uses: actions/checkout@v5
+    - name: Check shared system environment
+      run: ./scripts/check-system-deps.sh
     - name: Read Python version from .python-version
-      run: echo "PYTHON_VERSION=$(cat .python-version)" >> $GITHUB_ENV
+      run: echo "PYTHON_VERSION=$(cat .python-version)" >> "$GITHUB_ENV"
     - name: Install uv
       uses: astral-sh/setup-uv@v7
       with:
@@ -43,27 +49,24 @@ jobs:
   test:
     runs-on: opensource-linux-8core
     needs: lint
+    container:
+      image: quay.io/unstructured-io/unstructured-api:system-deps-bootstrap-required@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    defaults:
+      run:
+        shell: bash
+    env:
+      UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/.venv
+      UV_CACHE_DIR: ${{ github.workspace }}/.cache/uv
     steps:
     - uses: actions/checkout@v5
-    - name: Read Python version from .python-version
-      run: echo "PYTHON_VERSION=$(cat .python-version)" >> $GITHUB_ENV
-    - name: Install uv
-      uses: astral-sh/setup-uv@v7
+    - uses: actions/cache@v4
       with:
-        enable-cache: true
-        cache-dependency-glob: "uv.lock"
-        cache-suffix: test
-    - name: Set up Python ${{ env.PYTHON_VERSION }}
-      run: uv python install ${{ env.PYTHON_VERSION }}
-    - name: Install system dependencies
-      run: |
-        sudo apt-get update && sudo apt-get install --yes poppler-utils libreoffice
-        make install-pandoc
-        sudo add-apt-repository -y ppa:alex-p/tesseract-ocr5
-        sudo apt-get install -y tesseract-ocr tesseract-ocr-kor
-        tesseract --version
+        path: .cache/uv
+        key: uv-container-test-${{ runner.arch }}-${{ hashFiles('uv.lock', 'docker/system-deps.Dockerfile') }}
     - name: Install test dependencies
       run: uv sync --group test --locked
+    - name: Initialize LibreOffice
+      run: ./scripts/initialize-libreoffice.sh
     - name: Install NLP models
       run: make install-nlp-models
     - name: Run core tests
@@ -90,38 +93,36 @@ jobs:
   test_dockerfile:
     runs-on: opensource-linux-8core
     needs: lint
+    container:
+      image: quay.io/unstructured-io/unstructured-api:system-deps-bootstrap-required@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      volumes:
+        - /var/run/docker.sock:/var/run/docker.sock
+    defaults:
+      run:
+        shell: bash
+    env:
+      UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/.venv
+      UV_CACHE_DIR: ${{ github.workspace }}/.cache/uv
+      DOCKER_PLATFORM: linux/amd64
     steps:
     - uses: actions/checkout@v5
-    - name: Read Python version from .python-version
-      run: echo "PYTHON_VERSION=$(cat .python-version)" >> $GITHUB_ENV
-    - name: Install uv
-      uses: astral-sh/setup-uv@v7
+    - uses: actions/cache@v4
       with:
-        enable-cache: true
-        cache-dependency-glob: "uv.lock"
-        cache-suffix: smoke
-    - name: Set up Python ${{ env.PYTHON_VERSION }}
-      run: uv python install ${{ env.PYTHON_VERSION }}
-    - name: Free up disk space when needed
-      run: |
-        # Large runners normally have hundreds of GiB free. Keep the fallback for
-        # smaller runners, but avoid spending minutes deleting unused toolchains.
-        # Docker images and the host toolchains/venv may live on different
-        # filesystems, so both must have room before cleanup is skipped.
-        docker_root=$(docker info --format '{{.DockerRootDir}}')
-        available_kib=$(df -Pk / "$docker_root" | awk 'NR > 1 && (min == "" || $4 < min) {min = $4} END {print min}')
-        if (( available_kib >= 30 * 1024 * 1024 )); then
-          echo "Skipping cleanup: $((available_kib / 1024 / 1024)) GiB free on / and Docker storage"
-          exit 0
-        fi
-        df -h / "$docker_root"
-        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
-          /usr/local/lib/android /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /usr/share/swift
-        docker system prune -af --volumes
-        df -h / "$docker_root"
+        path: .cache/uv
+        key: uv-container-smoke-${{ runner.arch }}-${{ hashFiles('uv.lock', 'docker/system-deps.Dockerfile') }}
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v4
     - name: Install smoke test dependencies
       run: uv sync --only-group smoke --locked
     - name: Build Dockerfile
-      run: make docker-build
+      uses: docker/build-push-action@v7
+      with:
+        context: .
+        load: true
+        tags: pipeline-family-general-dev:latest
+        build-args: PIPELINE_PACKAGE=general
+        cache-from: type=gha,scope=api-product
+        cache-to: type=gha,mode=max,scope=api-product
     - name: Test Dockerfile
-      run: make docker-test
+      # Share the job container's network namespace so localhost reaches the API.
+      run: DOCKER_TEST_NETWORK="container:$HOSTNAME" make docker-test
