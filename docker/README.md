@@ -13,39 +13,15 @@ uses no registry credentials.
 
 ## Initial publication
 
-The bootstrap references intentionally fail `scripts/check-system-deps.sh` until
-a real public digest is available. Repository Actions secrets cannot be read
-locally. An operator with write access to the existing
-`quay.io/unstructured-io/unstructured-api` repository must run this once from the
-PR checkout (no workflow dispatch is needed):
+Merge [the publisher PR](https://github.com/Unstructured-IO/unstructured-api/pull/603)
+first. Its push to `main` automatically publishes the multiarchitecture base
+using the existing Quay robot secrets. Copy the immutable image reference from
+the **Publish system dependencies** workflow's job summary into the product's
+`SYSTEM_DEPS_IMAGE` default and both `container.image` references in CI, then push
+the consumer PR. No local registry credentials are needed.
 
-```bash
-docker login quay.io
-docker buildx create --use --name api-system-deps
-# Docker Desktop provides emulation; Linux builders need binfmt/QEMU for arm64.
-docker buildx build --platform linux/amd64,linux/arm64 \
-  --file docker/system-deps.Dockerfile \
-  --tag "quay.io/unstructured-io/unstructured-api:system-deps-$(git rev-parse HEAD)" \
-  --metadata-file /tmp/api-system-deps-metadata.json --push .
-python3 - <<'PY'
-import json
-from pathlib import Path
-
-metadata = json.loads(Path('/tmp/api-system-deps-metadata.json').read_text())
-ref = 'quay.io/unstructured-io/unstructured-api@' + metadata['containerimage.digest']
-old = ('quay.io/unstructured-io/unstructured-api:system-deps-bootstrap-required@sha256:'
-       + '0' * 64)
-for name in ('Dockerfile', '.github/workflows/ci.yml'):
-    path = Path(name)
-    path.write_text(path.read_text().replace(old, ref))
-print(ref)
-PY
-./scripts/check-system-deps.sh
-```
-
-Confirm an anonymous pull of the printed reference, commit the two reference
-updates, and push the branch. CI then runs automatically. Do not merge the
-bootstrap references.
+The bootstrap references intentionally fail `scripts/check-system-deps.sh`
+until that public digest is available. Do not merge the bootstrap references.
 
 ## Deliberate upgrades
 
