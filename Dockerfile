@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Publish docker/system-deps.Dockerfile before updating this immutable reference.
-ARG SYSTEM_DEPS_IMAGE=quay.io/unstructured-io/unstructured-api:system-deps-bootstrap-required@sha256:0000000000000000000000000000000000000000000000000000000000000000
+ARG SYSTEM_DEPS_IMAGE=quay.io/unstructured-io/unstructured-api:system-deps-runtime-bootstrap-required@sha256:0000000000000000000000000000000000000000000000000000000000000000
 FROM ${SYSTEM_DEPS_IMAGE}
 
 # NB_USER and NB_UID support mybinder.org.

@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-image=$(sed -n 's/^ARG SYSTEM_DEPS_IMAGE=//p' Dockerfile)
-if [[ ! "$image" =~ ^quay\.io/unstructured-io/unstructured-api(@sha256:|:[^@]+@sha256:)[a-f0-9]{64}$ ]] || [[ "$image" == *bootstrap-required* ]]; then
-    echo 'Pin the public digest from the system-dependency publish workflow summary before enabling CI.' >&2
+runtime_image=$(sed -n 's/^ARG SYSTEM_DEPS_IMAGE=//p' Dockerfile)
+ci_image=$(sed -n 's/^[[:space:]]*image: //p' .github/workflows/ci.yml | sort -u)
+runtime_pattern='^quay\.io/unstructured-io/unstructured-api:system-deps-runtime-([a-f0-9]{40}-[0-9]+-[0-9]+)@sha256:[a-f0-9]{64}$'
+ci_pattern='^quay\.io/unstructured-io/unstructured-api:system-deps-ci-([a-f0-9]{40}-[0-9]+-[0-9]+)@sha256:[a-f0-9]{64}$'
+
+if [[ ! "$runtime_image" =~ $runtime_pattern ]]; then
+    echo 'Pin the runtime digest reference from the system-dependency publish workflow summary.' >&2
     exit 1
 fi
-if [[ $(grep -Fc "image: $image" .github/workflows/ci.yml) != 2 ]]; then
-    echo 'Both CI test jobs must use the same system-dependency digest as Dockerfile.' >&2
+runtime_publication=${BASH_REMATCH[1]}
+if [[ ! "$ci_image" =~ $ci_pattern ]]; then
+    echo 'Pin both CI jobs to the CI digest reference from the publish workflow summary.' >&2
+    exit 1
+fi
+ci_publication=${BASH_REMATCH[1]}
+if [[ "$runtime_publication" != "$ci_publication" ]] || [[ $(grep -Fc "image: $ci_image" .github/workflows/ci.yml) != 2 ]]; then
+    echo 'The product runtime and both CI images must come from the same publish run and attempt.' >&2
     exit 1
 fi

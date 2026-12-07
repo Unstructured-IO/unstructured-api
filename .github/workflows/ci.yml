@@ -50,7 +50,7 @@ jobs:
     runs-on: opensource-linux-8core
     needs: lint
     container:
-      image: quay.io/unstructured-io/unstructured-api:system-deps-bootstrap-required@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      image: quay.io/unstructured-io/unstructured-api:system-deps-ci-bootstrap-required@sha256:0000000000000000000000000000000000000000000000000000000000000000
     defaults:
       run:
         shell: bash
@@ -94,7 +94,7 @@ jobs:
     runs-on: opensource-linux-8core
     needs: lint
     container:
-      image: quay.io/unstructured-io/unstructured-api:system-deps-bootstrap-required@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      image: quay.io/unstructured-io/unstructured-api:system-deps-ci-bootstrap-required@sha256:0000000000000000000000000000000000000000000000000000000000000000
       volumes:
         - /var/run/docker.sock:/var/run/docker.sock
     defaults:
