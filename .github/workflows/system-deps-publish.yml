@@ -28,20 +28,37 @@ jobs:
           registry: quay.io
           username: ${{ secrets.QUAY_IO_ROBOT_USERNAME }}
           password: ${{ secrets.QUAY_IO_ROBOT_TOKEN }}
-      - name: Publish immutable system environment
-        id: build
+      - name: Publish runtime system environment
+        id: runtime
         uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/system-deps.Dockerfile
+          target: runtime
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: quay.io/unstructured-io/unstructured-api:system-deps-${{ github.sha }}
-          cache-from: type=gha,scope=api-system-deps
-          cache-to: type=gha,mode=max,scope=api-system-deps
-      - name: Record image reference
+          tags: quay.io/unstructured-io/unstructured-api:system-deps-runtime-${{ github.sha }}
+          cache-from: type=gha,scope=api-system-deps-runtime
+          cache-to: type=gha,mode=max,scope=api-system-deps-runtime
+      - name: Publish CI tools on the published runtime
+        id: ci
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/system-deps.Dockerfile
+          target: ci
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: RUNTIME_IMAGE=quay.io/unstructured-io/unstructured-api:system-deps-runtime-${{ github.sha }}@${{ steps.runtime.outputs.digest }}
+          tags: quay.io/unstructured-io/unstructured-api:system-deps-ci-${{ github.sha }}
+          cache-from: type=gha,scope=api-system-deps-ci
+          cache-to: type=gha,mode=max,scope=api-system-deps-ci
+      - name: Record paired image references
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
+          RUNTIME_DIGEST: ${{ steps.runtime.outputs.digest }}
+          CI_DIGEST: ${{ steps.ci.outputs.digest }}
         run: |
-          echo 'Update Dockerfile and the two CI container images to:' >> "$GITHUB_STEP_SUMMARY"
-          echo "quay.io/unstructured-io/unstructured-api@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Product Dockerfile runtime image:' >> "$GITHUB_STEP_SUMMARY"
+          echo "quay.io/unstructured-io/unstructured-api:system-deps-runtime-${GITHUB_SHA}@${RUNTIME_DIGEST}" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Both CI container images:' >> "$GITHUB_STEP_SUMMARY"
+          echo "quay.io/unstructured-io/unstructured-api:system-deps-ci-${GITHUB_SHA}@${CI_DIGEST}" >> "$GITHUB_STEP_SUMMARY"
