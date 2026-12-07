@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-
 # docker-smoke-test.sh
 # Start the containerized api and run some end-to-end tests against it
 # There will be some overlap with just running a TestClient in the unit tests
@@ -28,17 +27,22 @@ start_container() {
         name=$CONTAINER_NAME
     fi
 
+    network_args=(-p "$port:$port")
+    if [[ -n "${DOCKER_TEST_NETWORK:-}" ]]; then
+        network_args=(--network "$DOCKER_TEST_NETWORK")
+    fi
+
     echo Starting container "$name"
     docker run --platform "$DOCKER_PLATFORM" \
-           -p "$port":"$port" \
-           --entrypoint uvicorn \
-           -d \
-           --rm \
-           --name "$name" \
-           --env "UNSTRUCTURED_PARALLEL_MODE_URL=http://localhost:$port/general/v0/general" \
-           --env "UNSTRUCTURED_PARALLEL_MODE_ENABLED=$use_parallel_mode" \
-           "$DOCKER_IMAGE" \
-           prepline_general.api.app:app --port "$port" --host 0.0.0.0
+        "${network_args[@]}" \
+        --entrypoint uvicorn \
+        -d \
+        --rm \
+        --name "$name" \
+        --env "UNSTRUCTURED_PARALLEL_MODE_URL=http://localhost:$port/general/v0/general" \
+        --env "UNSTRUCTURED_PARALLEL_MODE_ENABLED=$use_parallel_mode" \
+        "$DOCKER_IMAGE" \
+        prepline_general.api.app:app --port "$port" --host 0.0.0.0
 }
 
 await_server_ready() {
@@ -48,7 +52,7 @@ await_server_ready() {
     # NOTE(rniko): Increasing the timeout to 120 seconds because emulated arm tests are slow to start
     for _ in {1..120}; do
         echo Waiting for response from "$url"
-        if curl "$url" 2> /dev/null; then
+        if curl "$url" 2>/dev/null; then
             echo
             return
         fi
@@ -64,10 +68,10 @@ stop_container() {
     echo Stopping container "$CONTAINER_NAME"
     # Note (austin) - if you're getting an error from the api, try dumping the logs
     # docker logs $CONTAINER_NAME 2> docker_logs.txt
-    docker stop "$CONTAINER_NAME" 2> /dev/null || true
+    docker stop "$CONTAINER_NAME" 2>/dev/null || true
 
     echo Stopping container "$CONTAINER_NAME_PARALLEL"
-    docker stop "$CONTAINER_NAME_PARALLEL" 2> /dev/null || true
+    docker stop "$CONTAINER_NAME_PARALLEL" 2>/dev/null || true
 }
 
 # Always clean up the container

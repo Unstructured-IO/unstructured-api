@@ -1,45 +1,18 @@
-# syntax=docker/dockerfile:experimental
-FROM cgr.dev/chainguard/wolfi-base:latest
+# syntax=docker/dockerfile:1
+# Publish docker/system-deps.Dockerfile before updating this immutable reference.
+ARG SYSTEM_DEPS_IMAGE=quay.io/unstructured-io/unstructured-api:system-deps-runtime-bootstrap-required@sha256:0000000000000000000000000000000000000000000000000000000000000000
+FROM ${SYSTEM_DEPS_IMAGE}
 
-# NOTE(crag): NB_USER ARG for mybinder.org compat:
-#             https://mybinder.readthedocs.io/en/latest/tutorials/dockerfile.html
+# NB_USER and NB_UID support mybinder.org.
 ARG NB_USER=notebook-user
 ARG NB_UID=1000
 ARG PIPELINE_PACKAGE
 ARG PYTHON_VERSION="3.12"
-
-# Set up environment
 ENV PYTHON=python${PYTHON_VERSION}
 
-COPY --from=ghcr.io/astral-sh/uv:0.13.4 /uv /usr/local/bin/uv
-
 USER root
-
-RUN apk update && \
-    apk add libxml2 python-3.12 python-3.12-base glib \
-      mesa-gl mesa-libgallium cmake bash coreutils libmagic wget git openjpeg \
-      poppler poppler-utils poppler-glib libreoffice tesseract && \
-    git clone --depth 1 https://github.com/tesseract-ocr/tessdata.git /tmp/tessdata && \
-    mkdir -p /usr/local/share/tessdata && \
-    cp /tmp/tessdata/*.traineddata /usr/local/share/tessdata && \
-    rm -rf /tmp/tessdata && \
-    git clone --depth 1 https://github.com/tesseract-ocr/tessconfigs /tmp/tessconfigs && \
-    cp -r /tmp/tessconfigs/configs /usr/local/share/tessdata && \
-    cp -r /tmp/tessconfigs/tessconfigs /usr/local/share/tessdata && \
-    rm -rf /tmp/tessconfigs && \
-    apk cache clean && \
-    ln -s /usr/lib/libreoffice/program/soffice.bin /usr/bin/libreoffice && \
-    ln -s /usr/lib/libreoffice/program/soffice.bin /usr/bin/soffice && \
-    chmod +x /usr/lib/libreoffice/program/soffice.bin && \
-    apk add --no-cache font-ubuntu fontconfig && \
-    fc-cache -fv && \
-    ln -sf /usr/bin/$PYTHON /usr/bin/python3 && \
-    addgroup --gid ${NB_UID} ${NB_USER} && \
-    adduser --disabled-password --gecos "" --uid ${NB_UID} -G ${NB_USER} ${NB_USER} && \
-    rm -rf /usr/lib/python3.10 && \
-    rm -rf /usr/lib/python3.11 && \
-    rm -rf /usr/lib/python3.13 && \
-    rm -f /usr/bin/python3.13
+RUN addgroup --gid ${NB_UID} ${NB_USER} && \
+    adduser --disabled-password --gecos "" --uid ${NB_UID} -G ${NB_USER} ${NB_USER}
 
 ENV USER=${NB_USER}
 ENV HOME=/home/${NB_USER}
@@ -62,14 +35,6 @@ ENV UV_PROJECT_ENVIRONMENT="${HOME}/.local"
 COPY --chown=${NB_USER}:${NB_USER} pyproject.toml pyproject.toml
 COPY --chown=${NB_USER}:${NB_USER} uv.lock uv.lock
 RUN uv sync --no-dev --no-install-project --locked
-
-ARG PANDOC_VERSION="3.9"
-RUN ARCH=$(uname -m) && \
-    if [ "$ARCH" = "x86_64" ]; then PANDOC_ARCH="amd64"; else PANDOC_ARCH="arm64"; fi && \
-    wget -q "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-linux-${PANDOC_ARCH}.tar.gz" -O /tmp/pandoc.tar.gz && \
-    tar -xzf /tmp/pandoc.tar.gz -C /tmp && \
-    cp /tmp/pandoc-${PANDOC_VERSION}/bin/pandoc /home/${USER}/.local/bin/ && \
-    rm -rf /tmp/pandoc*
 
 RUN ${PYTHON} -c "from unstructured.nlp.tokenize import _load_spacy_model; _load_spacy_model()" && \
     ${PYTHON} -c "from unstructured.partition.model_init import initialize; initialize()" && \
