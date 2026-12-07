@@ -18,7 +18,8 @@ first. Its push to `main` automatically publishes the multiarchitecture base
 using the existing Quay robot secrets. Copy the immutable image reference from
 the **Publish system dependencies** workflow's job summary into the product's
 `SYSTEM_DEPS_IMAGE` default and both `container.image` references in CI, then push
-the consumer PR. No local registry credentials are needed.
+the consumer PR after retargeting it to `main`. No local registry credentials
+are needed.
 
 The bootstrap references intentionally fail `scripts/check-system-deps.sh`
 until that public digest is available. Do not merge the bootstrap references.
